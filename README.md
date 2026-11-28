@@ -48,6 +48,7 @@ Flujo de una petición: **Route → Controller → Application (caso de uso) →
 ## Modelo de datos
 
 ```
+roles ──< users
 organizations ──< users ──< reminders ──< reminder_days
                     │ │
                     │ └──< goals
@@ -56,8 +57,9 @@ organizations ──< users ──< reminders ──< reminder_days
 
 | Tabla | Campos principales |
 | --- | --- |
+| `roles` | `name` (único: `user`, `admin` u otros creados por un admin), `description`, `active` |
 | `organizations` | `name`, `tax_id` (NIT, único), `sector`, `active` |
-| `users` | `name`, `email` (único, en minúsculas), `password_hash`, `role` (`user` \| `admin`), `health_level` (`low` \| `medium` \| `high`), `organization_id`, `active` |
+| `users` | `name`, `email` (único, en minúsculas), `password_hash`, `role_id`, `health_level` (`low` \| `medium` \| `high`), `organization_id`, `active` |
 | `break_categories` | `name` (único), `description`, `active` |
 | `active_breaks` | `name`, `description`, `duration_minutes`, `intensity` (`low` \| `medium` \| `high`), `category_id`, `active` |
 | `reminders` | `user_id`, `frequency_minutes`, `start_time`, `end_time`, `active` |
@@ -176,13 +178,13 @@ La documentación interactiva está en **`/api/docs`** (y la especificación Ope
 
 Está organizada por etiquetas numeradas en el orden recomendado para probar:
 
-1. Autenticación → 2. Usuarios → 3. Organizaciones → 4. Categorías de pausa → 5. Pausas activas → 6. Recordatorios → 7. Días de recordatorio → 8. Historial de actividad → 9. Metas semanales
+1. Autenticación → 2. Usuarios → 3. Roles → 4. Organizaciones → 5. Categorías de pausa → 6. Pausas activas → 7. Recordatorios → 8. Días de recordatorio → 9. Historial de actividad → 10. Metas semanales
 
 Para probar: registra un usuario, haz login, pulsa **Authorize** y pega `data.token`. El token se conserva al recargar la página. La especificación está en `src/infrastructure/docs/openapi.ts`: si agregas un endpoint, documéntalo ahí.
 
 ## Autenticación
 
-1. Crea un usuario con `POST /api/users`. Siempre se crea con `role: "user"` y activo.
+1. Crea un usuario con `POST /api/users`. Siempre se crea con el rol `user` y activo.
 2. Inicia sesión con `POST /api/login`:
 
 ```json
@@ -198,10 +200,12 @@ Authorization: Bearer <token>
 Para tener el primer administrador, registra un usuario y cambia su rol en la base de datos. Con Docker:
 
 ```bash
-docker compose exec db psql -U activebreak -d activebreak -c "UPDATE users SET role='admin' WHERE email='tu@correo.com';"
+docker compose exec db psql -U activebreak -d activebreak -c "UPDATE users SET role_id=(SELECT id FROM roles WHERE name='admin') WHERE email='tu@correo.com';"
 ```
 
-Después ese admin puede promover a otros con `PUT /api/users/:id`.
+Después ese admin puede promover a otros con `PUT /api/users/:id` enviando `roleId` (los ids están en `GET /api/roles`).
+
+Para comprobar que la API responde (sin token): `GET /api/health`.
 
 ## Endpoints
 
@@ -211,7 +215,7 @@ Todas las rutas llevan el prefijo `/api` y requieren token, salvo las marcadas c
 - 🛡️ = solo admin
 - 🔒 = cualquier usuario autenticado
 
-Límites por IP: `POST /login` admite 10 intentos fallidos cada 15 minutos y `POST /users`, 20 registros por hora. Al superarlos se responde `429`.
+Límites por IP: `POST /login` admite 10 intentos fallidos cada 15 minutos; `POST /users`, 20 registros por hora, y `GET /health`, 300 peticiones cada 15 minutos. Al superarlos se responde `429`.
 
 ### Formato de respuesta
 
@@ -257,10 +261,23 @@ Error:
 | GET | `/users/active` | 🛡️ | Listar usuarios activos |
 | GET | `/users/email/:email` | 🛡️ | Buscar usuario por correo |
 | GET | `/users/:id` | 👤 | Obtener usuario por id |
-| PUT | `/users/:id` | 👤 | Actualizar usuario (`role`, `active` u `organizationId`: solo admin) |
+| PUT | `/users/:id` | 👤 | Actualizar usuario (`roleId`, `active` u `organizationId`: solo admin) |
 | DELETE | `/users/:id` | 👤 | Desactivar usuario |
 
-Reglas: nombre de 5 a 150 caracteres (solo letras y espacios); contraseña de 8 a 64 caracteres con al menos una letra y un número; el correo se guarda en minúsculas. Un admin no puede desactivarse a sí mismo y siempre debe quedar al menos un admin activo. Las respuestas no incluyen la contraseña.
+Reglas: nombre de 5 a 150 caracteres (solo letras y espacios); contraseña de 8 a 64 caracteres con al menos una letra y un número; el correo se guarda en minúsculas. Un admin no puede desactivarse a sí mismo y siempre debe quedar al menos un admin activo. Las respuestas incluyen `roleId` y `role` (nombre del rol), pero no la contraseña.
+
+### Roles
+
+| Método | Ruta | Acceso | Descripción |
+| --- | --- | --- | --- |
+| POST | `/roles` | 🛡️ | Crear rol |
+| GET | `/roles` | 🛡️ | Listar roles |
+| GET | `/roles/active` | 🛡️ | Listar roles activos |
+| GET | `/roles/:id` | 🛡️ | Obtener rol por id |
+| PUT | `/roles/:id` | 🛡️ | Actualizar rol |
+| DELETE | `/roles/:id` | 🛡️ | Desactivar rol |
+
+Reglas: el nombre es único y va en minúsculas con guion bajo (`wellness_manager`). `user` y `admin` son roles del sistema: se crean solos al arrancar y no se pueden renombrar ni desactivar. No se puede desactivar un rol con usuarios activos ni asignar un rol inactivo. Por ahora los permisos solo distinguen `admin`; cualquier otro rol tiene los permisos de `user`.
 
 ### Organizaciones
 

@@ -2,6 +2,7 @@
 import { Request, Response, NextFunction } from "express";
 import { AuthApplication } from "../../application/AuthApplication.js";
 import { AuthPayload } from "../../domain/Auth.js";
+import { ADMIN_ROLE } from "../../domain/Role.js";
 import { fail } from "./response.js";
 
 // Request is extended to type the authenticated user (no "as any")
@@ -41,7 +42,7 @@ export function authorizeRoles(...roles: AuthPayload["role"][]) {
 
 // ---- Authorization helpers for the controllers ----
 
-export const isAdmin = (req: Request): boolean => req.user?.role === "admin";
+export const isAdmin = (req: Request): boolean => req.user?.role === ADMIN_ROLE;
 
 // True when the authenticated user owns the resource or is an admin
 export const canAccess = (req: Request, ownerId: number): boolean =>

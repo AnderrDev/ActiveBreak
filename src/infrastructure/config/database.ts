@@ -1,6 +1,7 @@
 // Database connection (TypeORM + PostgreSQL)
 import { DataSource } from "typeorm";
 import envs from "./environment-vars.js";
+import { Role } from "../entities/Role.js";
 import { User } from "../entities/User.js";
 import { Organization } from "../entities/Organization.js";
 import { BreakCategory } from "../entities/BreakCategory.js";
@@ -23,7 +24,7 @@ export const AppDataSource = new DataSource({
     synchronize: envs.NODE_ENV !== "production",
     // Queries are not logged: they would include sensitive parameters (hashes, emails)
     logging: envs.NODE_ENV === "development" ? ["error", "warn", "schema"] : ["error"],
-    entities: [User, Organization, BreakCategory, ActiveBreak, Reminder, ReminderDay, ActivityHistory, Goal],
+    entities: [Role, User, Organization, BreakCategory, ActiveBreak, Reminder, ReminderDay, ActivityHistory, Goal],
 });
 
 export const connectDB = async (): Promise<void> => {

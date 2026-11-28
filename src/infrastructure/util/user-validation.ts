@@ -1,6 +1,6 @@
 import joi from "joi";
 import { validate } from "./validate.js";
-import { HealthLevel, Role } from "../../domain/User.js";
+import { HealthLevel } from "../../domain/User.js";
 
 // Letters (with accents) and single spaces between words
 const NAME_PATTERN = /^[A-Za-zÁÉÍÓÚÜáéíóúüÑñ]+(?:\s[A-Za-zÁÉÍÓÚÜáéíóúüÑñ]+)*$/;
@@ -42,13 +42,14 @@ const healthLevel = joi.string().valid("low", "medium", "high").messages({
 // ---------- Registration ----------
 export type RegisterData = { name: string; email: string; password: string; healthLevel: HealthLevel };
 
-// "role", "active" and "organizationId" are NOT accepted: the server assigns them
+// "role", "roleId", "active" and "organizationId" are NOT accepted: the server assigns them
 const registerSchema = joi.object({
     name: name.required(),
     email: email.required(),
     password: password.required(),
     healthLevel: healthLevel.required(),
     role: joi.forbidden().messages({ "any.unknown": "El rol no se puede asignar al registrarse" }),
+    roleId: joi.forbidden().messages({ "any.unknown": "El rol no se puede asignar al registrarse" }),
     active: joi.forbidden().messages({ "any.unknown": "El estado no se puede asignar al registrarse" }),
     organizationId: joi.forbidden().messages({ "any.unknown": "La organización la asigna un administrador" }),
 }).unknown(false);
@@ -58,7 +59,7 @@ export const loadRegisterData = (data: unknown) => validate<RegisterData>(regist
 // ---------- Update ----------
 export type UserUpdateData = Partial<{
     name: string; email: string; password: string; healthLevel: HealthLevel;
-    role: Role; active: boolean; organizationId: number;
+    roleId: number; active: boolean; organizationId: number;
 }>;
 
 const updateSchema = joi.object({
@@ -66,7 +67,12 @@ const updateSchema = joi.object({
     email,
     password,
     healthLevel,
-    role: joi.string().valid("user", "admin").messages({ "any.only": "role debe ser 'user' o 'admin'" }),
+    roleId: joi.number().integer().positive().messages({
+        "number.base": "roleId debe ser un número",
+        "number.integer": "roleId debe ser un número entero",
+        "number.positive": "roleId debe ser mayor a 0",
+    }),
+    role: joi.forbidden().messages({ "any.unknown": "El rol se cambia con roleId (consulta los ids en GET /roles)" }),
     active: joi.boolean().messages({ "boolean.base": "active debe ser true o false" }),
     organizationId: joi.number().integer().positive().messages({
         "number.base": "organizationId debe ser un número",

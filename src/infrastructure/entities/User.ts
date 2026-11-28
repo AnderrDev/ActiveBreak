@@ -1,5 +1,6 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 import { Organization } from "./Organization.js";
+import { Role } from "./Role.js";
 
 @Entity("users")
 export class User {
@@ -15,8 +16,13 @@ export class User {
     @Column({ type: "varchar", length: 255 })
     password_hash!: string;
 
-    @Column({ type: "enum", enum: ["user", "admin"], default: "user" })
-    role!: "user" | "admin";
+    // RELATION: many users have one role. Eager: the role name is always needed (JWT, admin rules)
+    @ManyToOne(() => Role, { nullable: false, eager: true, onDelete: "RESTRICT" })
+    @JoinColumn({ name: "role_id" })
+    role!: Role;
+
+    @Column({ type: "int" })
+    role_id!: number;
 
     @Column({ type: "enum", enum: ["low", "medium", "high"], default: "medium" })
     health_level!: "low" | "medium" | "high";

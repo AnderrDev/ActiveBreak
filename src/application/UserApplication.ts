@@ -8,6 +8,8 @@ import { User, UserRules } from "../domain/User.js";
 import { UserPort } from "../domain/UserPort.js";
 import { OrganizationRules } from "../domain/Organization.js";
 import { OrganizationPort } from "../domain/OrganizationPort.js";
+import { ADMIN_ROLE, RoleRules, USER_ROLE } from "../domain/Role.js";
+import { RolePort } from "../domain/RolePort.js";
 import { NotFoundError, UnauthorizedError } from "../domain/errors.js";
 import { AuthApplication } from "./AuthApplication.js";
 import { appLock } from "./KeyedLock.js";
@@ -23,10 +25,12 @@ const ADMINS_LOCK = "admins";
 export class UserApplication {
     private port: UserPort;
     private organizationPort: OrganizationPort;
+    private rolePort: RolePort;
 
-    constructor(port: UserPort, organizationPort: OrganizationPort) {
+    constructor(port: UserPort, organizationPort: OrganizationPort, rolePort: RolePort) {
         this.port = port;
         this.organizationPort = organizationPort;
+        this.rolePort = rolePort;
     }
 
     async login(email: string, password: string): Promise<string> {
@@ -44,11 +48,13 @@ export class UserApplication {
         return AuthApplication.generateToken({ id: user.id, email: user.email, role: user.role });
     }
 
-    async createUser(user: Omit<User, "id">): Promise<number> {
+    // Registration: the new user always receives the "user" role
+    async createUser(user: Omit<User, "id" | "role" | "roleId">): Promise<number> {
         UserRules.assertEmailAvailable(await this.port.getUserByEmail(user.email));
+        const role = RoleRules.ensureAssignable(await this.rolePort.getRoleByName(USER_ROLE));
 
         const password = await bcrypt.hash(user.password, BCRYPT_COST);
-        return this.port.createUser({ ...user, password });
+        return this.port.createUser({ ...user, password, roleId: role.id });
     }
 
     async getUserById(id: number): Promise<User | null> {
@@ -72,11 +78,17 @@ export class UserApplication {
         return appLock.run(ADMINS_LOCK, async () => {
             const target = await this.findUser(id);
 
-            if (UserRules.affectsAdmin(target, changes)) {
-                UserRules.assertAdminChangeAllowed(target, actorId, {
-                    losesAdminRole: changes.role !== undefined && changes.role !== "admin",
-                    isDeactivated: changes.active === false,
-                }, await this.port.countActiveAdmins());
+            // The new role must exist and be active
+            const newRole = changes.roleId !== undefined
+                ? RoleRules.ensureAssignable(await this.rolePort.getRoleById(changes.roleId))
+                : undefined;
+
+            const change = {
+                losesAdminRole: newRole !== undefined && newRole.name !== ADMIN_ROLE,
+                isDeactivated: changes.active === false,
+            };
+            if (UserRules.affectsAdmin(target, change)) {
+                UserRules.assertAdminChangeAllowed(target, actorId, change, await this.port.countActiveAdmins());
             }
 
             if (changes.organizationId !== undefined) {
@@ -100,11 +112,9 @@ export class UserApplication {
         return appLock.run(ADMINS_LOCK, async () => {
             const target = await this.findUser(id);
 
-            if (UserRules.affectsAdmin(target, { active: false })) {
-                UserRules.assertAdminChangeAllowed(target, actorId, {
-                    losesAdminRole: false,
-                    isDeactivated: true,
-                }, await this.port.countActiveAdmins());
+            const change = { losesAdminRole: false, isDeactivated: true };
+            if (UserRules.affectsAdmin(target, change)) {
+                UserRules.assertAdminChangeAllowed(target, actorId, change, await this.port.countActiveAdmins());
             }
 
             return this.port.deleteUser(id);

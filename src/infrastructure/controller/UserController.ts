@@ -27,8 +27,8 @@ export class UserController {
 
     async createUser(req: Request, res: Response): Promise<Response> {
         const data = loadRegisterData(req.body);
-        // The role and the status are assigned by the server; an admin is promoted later with PUT /users/:id
-        const id = await this.app.createUser({ ...data, role: "user", active: true });
+        // The role ("user") and the status are assigned by the server; an admin changes roleId later with PUT /users/:id
+        const id = await this.app.createUser({ ...data, active: true });
 
         const user = await this.app.getUserById(id);
         return created(res, user ? toUserResponse(user) : null, "Usuario creado exitosamente");
@@ -73,7 +73,7 @@ export class UserController {
         const data = loadUserUpdate(req.body);
 
         // Changing the role, the status or the organization is reserved to admins
-        const changesAdminFields = data.role !== undefined || data.active !== undefined || data.organizationId !== undefined;
+        const changesAdminFields = data.roleId !== undefined || data.active !== undefined || data.organizationId !== undefined;
         if (changesAdminFields && !isAdmin(req)) {
             return fail(res, 403, "Solo un administrador puede cambiar el rol, el estado o la organización");
         }

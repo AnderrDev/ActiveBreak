@@ -8,7 +8,6 @@
 -- =====================================================================
 
 -- ---------- ENUM types ----------
-CREATE TYPE "public"."users_role_enum" AS ENUM ('user', 'admin');
 CREATE TYPE "public"."users_health_level_enum" AS ENUM ('low', 'medium', 'high');
 CREATE TYPE "public"."active_breaks_intensity_enum" AS ENUM ('low', 'medium', 'high');
 CREATE TYPE "public"."reminder_days_weekday_enum" AS ENUM ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday');
@@ -26,13 +25,28 @@ CREATE TABLE "organizations" (
     CONSTRAINT "UQ_55913d0cdeb17729c1b132a3b7c" UNIQUE ("tax_id")
 );
 
+-- ---------- Roles ("user" and "admin" are system roles: the API needs them) ----------
+CREATE TABLE "roles" (
+    "id"          SERIAL                NOT NULL,
+    "name"        character varying(40) NOT NULL,
+    "description" text,
+    "active"      boolean               NOT NULL DEFAULT true,
+    "created_at"  TIMESTAMP             NOT NULL DEFAULT now(),
+    CONSTRAINT "PK_c1433d71a4838793a49dcad46ab" PRIMARY KEY ("id"),
+    CONSTRAINT "UQ_648e3f5447f725579d7d4ffdfb7" UNIQUE ("name")
+);
+
+INSERT INTO "roles" ("name", "description") VALUES
+    ('user',  'Usuario estándar: gestiona sus recordatorios, metas e historial'),
+    ('admin', 'Administrador: gestiona el catálogo, las organizaciones, los roles y los usuarios');
+
 -- ---------- Users ----------
 CREATE TABLE "users" (
     "id"              SERIAL                             NOT NULL,
     "name"            character varying(150)             NOT NULL,
     "email"           character varying(150)             NOT NULL,
     "password_hash"   character varying(255)             NOT NULL,
-    "role"            "public"."users_role_enum"         NOT NULL DEFAULT 'user',
+    "role_id"         integer                            NOT NULL,
     "health_level"    "public"."users_health_level_enum" NOT NULL DEFAULT 'medium',
     "active"          boolean                            NOT NULL DEFAULT true,
     "organization_id" integer,
@@ -112,6 +126,9 @@ CREATE TABLE "goals" (
 );
 
 -- ---------- Foreign keys (ON DELETE RESTRICT: no orphan records) ----------
+ALTER TABLE "users" ADD CONSTRAINT "FK_a2cecd1a3531c0b041e29ba46e1"
+    FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE RESTRICT ON UPDATE NO ACTION;
+
 ALTER TABLE "users" ADD CONSTRAINT "FK_21a659804ed7bf61eb91688dea7"
     FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE NO ACTION;
 

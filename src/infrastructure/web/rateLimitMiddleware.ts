@@ -25,6 +25,15 @@ export const registerLimiter = rateLimit({
     message: errorBody("Demasiados registros desde esta IP. Inténtalo de nuevo más tarde"),
 });
 
+// Health check: public route used by monitors and load balancers
+export const healthLimiter = rateLimit({
+    windowMs: FIFTEEN_MINUTES,
+    limit: 300,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: errorBody("Demasiadas peticiones. Inténtalo de nuevo más tarde"),
+});
+
 // API documentation (Swagger): public read-only route
 export const docsLimiter = rateLimit({
     windowMs: FIFTEEN_MINUTES,

@@ -63,7 +63,7 @@ export const openapiSpec = {
             "### Cómo probar",
             "1. **Registra** un usuario en `POST /users` (etiqueta *1. Autenticación*).",
             "2. Para tener un **admin**, cambia su rol en la base de datos:",
-            "   `docker compose exec db psql -U activebreak -d activebreak -c \"UPDATE users SET role='admin' WHERE email='tu@correo.com';\"`",
+            "   `docker compose exec db psql -U activebreak -d activebreak -c \"UPDATE users SET role_id=(SELECT id FROM roles WHERE name='admin') WHERE email='tu@correo.com';\"`",
             "3. Haz **login** en `POST /login` y copia `data.token`.",
             "4. Pulsa **Authorize** (arriba a la derecha), pega el token y acepta. Queda guardado aunque recargues.",
             "5. Prueba los módulos en el orden de las etiquetas.",
@@ -82,14 +82,15 @@ export const openapiSpec = {
     servers: [{ url: "/api", description: "Este servidor" }],
     tags: [
         { name: "1. Autenticación", description: "Registro e inicio de sesión (públicos)" },
-        { name: "2. Usuarios", description: "Cuentas. role, active y organizationId solo los cambia un admin" },
-        { name: "3. Organizaciones", description: "🛡️ Empresas o instituciones. NIT con dígito de verificación de la DIAN" },
-        { name: "4. Categorías de pausa", description: "Clasificación del catálogo (cuello, ojos, piernas, respiración)" },
-        { name: "5. Pausas activas", description: "Catálogo de ejercicios. Cada pausa pertenece a una categoría activa" },
-        { name: "6. Recordatorios", description: "Avisos de cada usuario. Máximo 3 activos" },
-        { name: "7. Días de recordatorio", description: "Días de la semana en que aplica un recordatorio" },
-        { name: "8. Historial de actividad", description: "Pausas realizadas. Cada registro recalcula las metas del usuario" },
-        { name: "9. Metas semanales", description: "Objetivo de pausas por semana con avance calculado" }
+        { name: "2. Usuarios", description: "Cuentas. roleId, active y organizationId solo los cambia un admin" },
+        { name: "3. Roles", description: "🛡️ Roles de usuario. 'user' y 'admin' son del sistema: no se renombran ni se desactivan" },
+        { name: "4. Organizaciones", description: "🛡️ Empresas o instituciones. NIT con dígito de verificación de la DIAN" },
+        { name: "5. Categorías de pausa", description: "Clasificación del catálogo (cuello, ojos, piernas, respiración)" },
+        { name: "6. Pausas activas", description: "Catálogo de ejercicios. Cada pausa pertenece a una categoría activa" },
+        { name: "7. Recordatorios", description: "Avisos de cada usuario. Máximo 3 activos" },
+        { name: "8. Días de recordatorio", description: "Días de la semana en que aplica un recordatorio" },
+        { name: "9. Historial de actividad", description: "Pausas realizadas. Cada registro recalcula las metas del usuario" },
+        { name: "10. Metas semanales", description: "Objetivo de pausas por semana con avance calculado" }
     ],
     security: [{ bearerAuth: [] }],
     components: {
@@ -142,7 +143,7 @@ export const openapiSpec = {
                     email: { type: "string", format: "email" },
                     password: { type: "string", minLength: 8, maxLength: 64 },
                     healthLevel: { type: "string", enum: ["low", "medium", "high"] },
-                    role: { type: "string", enum: ["user", "admin"], description: "🛡️ Solo admin" },
+                    roleId: { type: "integer", minimum: 1, description: "🛡️ Solo admin. Debe ser un rol activo (ver GET /roles)" },
                     active: { type: "boolean", description: "🛡️ Solo admin" },
                     organizationId: { type: "integer", minimum: 1, description: "🛡️ Solo admin. Debe ser una organización activa" }
                 }
@@ -153,12 +154,42 @@ export const openapiSpec = {
                     id: { type: "integer" },
                     name: { type: "string" },
                     email: { type: "string" },
-                    role: { type: "string", enum: ["user", "admin"] },
+                    roleId: { type: "integer" },
+                    role: { type: "string", example: "user", description: "Nombre del rol (solo lectura)" },
                     healthLevel: { type: "string", enum: ["low", "medium", "high"] },
                     active: { type: "boolean" },
                     organizationId: { type: "integer", description: "Solo aparece si tiene organización" }
                 }
             },
+
+            // ----- Roles -----
+            RoleCreate: {
+                type: "object",
+                required: ["name"],
+                properties: {
+                    name: { type: "string", minLength: 3, maxLength: 40, pattern: "^[a-z]+(_[a-z]+)*$", description: "Minúsculas sin tildes, separadas por guion bajo" },
+                    description: { type: "string", maxLength: 255 },
+                    active: { type: "boolean", default: true }
+                }
+            },
+            RoleUpdate: {
+                type: "object",
+                minProperties: 1,
+                description: "En los roles del sistema solo se puede cambiar la descripción",
+                properties: {
+                    name: { type: "string", minLength: 3, maxLength: 40, pattern: "^[a-z]+(_[a-z]+)*$" },
+                    description: { type: "string", maxLength: 255 },
+                    active: { type: "boolean" }
+                }
+            },
+            Role: {
+                type: "object",
+                properties: {
+                    id: { type: "integer" }, name: { type: "string" },
+                    description: { type: "string", description: "Solo aparece si tiene" }, active: { type: "boolean" }
+                }
+            },
+            Health: { type: "object", properties: { status: { type: "string", example: "ok" } } },
 
             // ----- Organizations -----
             OrganizationCreate: {
@@ -349,12 +380,22 @@ export const openapiSpec = {
     },
 
     paths: {
+        "/health": {
+            get: {
+                tags: ["1. Autenticación"],
+                summary: "🌐 Estado de la API",
+                description: "Comprueba que la API responde (sin token). Límite: 300 peticiones cada 15 minutos por IP.",
+                security: [],
+                responses: { "200": ok("La API está funcionando", ref("Health")), ...errors("429") }
+            }
+        },
+
         // ===================== 1. Authentication =====================
         "/users": {
             post: {
                 tags: ["1. Autenticación"],
                 summary: "🌐 Registrar usuario",
-                description: "Siempre crea `role: user` y `active: true`. Límite: 20 registros por hora e IP.",
+                description: "Siempre crea el rol `user` y `active: true`. Límite: 20 registros por hora e IP.",
                 security: [],
                 requestBody: body("UserRegister", { name: "Ana María Pérez", email: "ana@example.com", password: "Clave2026", healthLevel: "medium" }),
                 responses: { "201": ok("Usuario creado: data trae el usuario (sin contraseña)", ref("User")), ...errors("400", "409", "429") }
@@ -389,7 +430,7 @@ export const openapiSpec = {
             put: {
                 tags: ["2. Usuarios"],
                 summary: "👤 Actualizar usuario",
-                description: "`role`, `active` y `organizationId` solo los cambia un admin. Un admin no puede desactivarse a sí mismo y siempre debe quedar un admin activo.",
+                description: "`roleId`, `active` y `organizationId` solo los cambia un admin. Un admin no puede desactivarse a sí mismo y siempre debe quedar un admin activo.",
                 parameters: [pathId()],
                 requestBody: body("UserUpdate", { name: "Ana María Pérez Gómez" }),
                 responses: { ...updatedWith("Usuario actualizado", "User"), ...errors("400", "401", "403", "404", "409") }
@@ -397,30 +438,62 @@ export const openapiSpec = {
             delete: { tags: ["2. Usuarios"], summary: "👤 Desactivar usuario (borrado lógico)", parameters: [pathId()], responses: { ...deleted("Usuario desactivado"), ...errors("400", "401", "403", "404", "409") } }
         },
 
-        // ===================== 3. Organizations =====================
+        // ===================== 3. Roles =====================
+        "/roles": {
+            post: {
+                tags: ["3. Roles"],
+                summary: "🛡️ Crear rol",
+                requestBody: body("RoleCreate", { name: "wellness_manager", description: "Responsable de bienestar" }),
+                responses: { ...createdWith("Role"), ...errors("400", "401", "403", "409") }
+            },
+            get: { tags: ["3. Roles"], summary: "🛡️ Listar roles", responses: { "200": ok("Roles", list("Role")), ...errors("401", "403") } }
+        },
+        "/roles/active": {
+            get: { tags: ["3. Roles"], summary: "🛡️ Listar roles activos", responses: { "200": ok("Roles activos", list("Role")), ...errors("401", "403") } }
+        },
+        "/roles/{id}": {
+            get: { tags: ["3. Roles"], summary: "🛡️ Obtener rol", parameters: [pathId()], responses: { "200": ok("Rol", ref("Role")), ...errors("400", "401", "403", "404") } },
+            put: {
+                tags: ["3. Roles"],
+                summary: "🛡️ Actualizar rol",
+                description: "Los roles `user` y `admin` no se renombran ni se desactivan. Un rol con usuarios activos no se puede desactivar.",
+                parameters: [pathId()],
+                requestBody: body("RoleUpdate", { description: "Responsable de bienestar de la organización" }),
+                responses: { ...updatedWith("Rol actualizado", "Role"), ...errors("400", "401", "403", "404", "409") }
+            },
+            delete: {
+                tags: ["3. Roles"],
+                summary: "🛡️ Desactivar rol (borrado lógico)",
+                description: "No aplica a los roles del sistema ni a roles con usuarios activos.",
+                parameters: [pathId()],
+                responses: { ...deleted("Rol desactivado"), ...errors("400", "401", "403", "404", "409") }
+            }
+        },
+
+        // ===================== 4. Organizations =====================
         "/organizations": {
             post: {
-                tags: ["3. Organizaciones"],
+                tags: ["4. Organizaciones"],
                 summary: "🛡️ Crear organización",
                 requestBody: body("OrganizationCreate", { name: "Bancolombia S.A.", taxId: "890903938-8", sector: "Financiero" }),
                 responses: { ...createdWith("Organization"), ...errors("400", "401", "403", "409") }
             },
-            get: { tags: ["3. Organizaciones"], summary: "🛡️ Listar organizaciones", responses: { "200": ok("Organizaciones", list("Organization")), ...errors("401", "403") } }
+            get: { tags: ["4. Organizaciones"], summary: "🛡️ Listar organizaciones", responses: { "200": ok("Organizaciones", list("Organization")), ...errors("401", "403") } }
         },
         "/organizations/active": {
-            get: { tags: ["3. Organizaciones"], summary: "🛡️ Listar organizaciones activas", responses: { "200": ok("Organizaciones activas", list("Organization")), ...errors("401", "403") } }
+            get: { tags: ["4. Organizaciones"], summary: "🛡️ Listar organizaciones activas", responses: { "200": ok("Organizaciones activas", list("Organization")), ...errors("401", "403") } }
         },
         "/organizations/{id}": {
-            get: { tags: ["3. Organizaciones"], summary: "🛡️ Obtener organización", parameters: [pathId()], responses: { "200": ok("Organización", ref("Organization")), ...errors("400", "401", "403", "404") } },
+            get: { tags: ["4. Organizaciones"], summary: "🛡️ Obtener organización", parameters: [pathId()], responses: { "200": ok("Organización", ref("Organization")), ...errors("400", "401", "403", "404") } },
             put: {
-                tags: ["3. Organizaciones"],
+                tags: ["4. Organizaciones"],
                 summary: "🛡️ Actualizar organización",
                 parameters: [pathId()],
                 requestBody: body("OrganizationUpdate", { sector: "Banca" }),
                 responses: { ...updatedWith("Organización actualizada", "Organization"), ...errors("400", "401", "403", "404", "409") }
             },
             delete: {
-                tags: ["3. Organizaciones"],
+                tags: ["4. Organizaciones"],
                 summary: "🛡️ Desactivar organización (borrado lógico)",
                 description: "No se permite si tiene usuarios activos (409).",
                 parameters: [pathId()],
@@ -428,30 +501,30 @@ export const openapiSpec = {
             }
         },
 
-        // ===================== 4. Break categories =====================
+        // ===================== 5. Break categories =====================
         "/break-categories": {
             post: {
-                tags: ["4. Categorías de pausa"],
+                tags: ["5. Categorías de pausa"],
                 summary: "🛡️ Crear categoría",
                 requestBody: body("BreakCategoryCreate", { name: "Espalda", description: "Estiramientos de la zona lumbar" }),
                 responses: { ...createdWith("BreakCategory"), ...errors("400", "401", "403", "409") }
             },
-            get: { tags: ["4. Categorías de pausa"], summary: "🔒 Listar categorías", responses: { "200": ok("Categorías", list("BreakCategory")), ...errors("401") } }
+            get: { tags: ["5. Categorías de pausa"], summary: "🔒 Listar categorías", responses: { "200": ok("Categorías", list("BreakCategory")), ...errors("401") } }
         },
         "/break-categories/active": {
-            get: { tags: ["4. Categorías de pausa"], summary: "🔒 Listar categorías activas", responses: { "200": ok("Categorías activas", list("BreakCategory")), ...errors("401") } }
+            get: { tags: ["5. Categorías de pausa"], summary: "🔒 Listar categorías activas", responses: { "200": ok("Categorías activas", list("BreakCategory")), ...errors("401") } }
         },
         "/break-categories/{id}": {
-            get: { tags: ["4. Categorías de pausa"], summary: "🔒 Obtener categoría", parameters: [pathId()], responses: { "200": ok("Categoría", ref("BreakCategory")), ...errors("400", "401", "404") } },
+            get: { tags: ["5. Categorías de pausa"], summary: "🔒 Obtener categoría", parameters: [pathId()], responses: { "200": ok("Categoría", ref("BreakCategory")), ...errors("400", "401", "404") } },
             put: {
-                tags: ["4. Categorías de pausa"],
+                tags: ["5. Categorías de pausa"],
                 summary: "🛡️ Actualizar categoría",
                 parameters: [pathId()],
                 requestBody: body("BreakCategoryUpdate", { description: "Movimientos suaves de cuello y hombros" }),
                 responses: { ...updatedWith("Categoría actualizada", "BreakCategory"), ...errors("400", "401", "403", "404", "409") }
             },
             delete: {
-                tags: ["4. Categorías de pausa"],
+                tags: ["5. Categorías de pausa"],
                 summary: "🛡️ Desactivar categoría (borrado lógico)",
                 description: "No se permite si tiene pausas activas (409).",
                 parameters: [pathId()],
@@ -459,19 +532,19 @@ export const openapiSpec = {
             }
         },
 
-        // ===================== 5. Active breaks =====================
+        // ===================== 6. Active breaks =====================
         "/active-breaks": {
             post: {
-                tags: ["5. Pausas activas"],
+                tags: ["6. Pausas activas"],
                 summary: "🛡️ Crear pausa",
                 requestBody: body("ActiveBreakCreate", { name: "Estiramiento de hombros", description: "Subir y bajar los hombros 10 veces", durationMinutes: 3, intensity: "low", categoryId: 1 }),
                 responses: { ...createdWith("ActiveBreak"), ...errors("400", "401", "403", "404") }
             },
-            get: { tags: ["5. Pausas activas"], summary: "🔒 Listar todas las pausas", responses: { "200": ok("Pausas", list("ActiveBreak")), ...errors("401") } }
+            get: { tags: ["6. Pausas activas"], summary: "🔒 Listar todas las pausas", responses: { "200": ok("Pausas", list("ActiveBreak")), ...errors("401") } }
         },
         "/active-breaks/active": {
             get: {
-                tags: ["5. Pausas activas"],
+                tags: ["6. Pausas activas"],
                 summary: "🔒 Catálogo de pausas activas (con filtros)",
                 parameters: [
                     { name: "categoryId", in: "query", schema: { type: "integer", minimum: 1 } },
@@ -482,88 +555,88 @@ export const openapiSpec = {
             }
         },
         "/active-breaks/{id}": {
-            get: { tags: ["5. Pausas activas"], summary: "🔒 Obtener pausa", parameters: [pathId()], responses: { "200": ok("Pausa", ref("ActiveBreak")), ...errors("400", "401", "404") } },
+            get: { tags: ["6. Pausas activas"], summary: "🔒 Obtener pausa", parameters: [pathId()], responses: { "200": ok("Pausa", ref("ActiveBreak")), ...errors("400", "401", "404") } },
             put: {
-                tags: ["5. Pausas activas"],
+                tags: ["6. Pausas activas"],
                 summary: "🛡️ Actualizar pausa",
                 parameters: [pathId()],
                 requestBody: body("ActiveBreakUpdate", { durationMinutes: 4 }),
                 responses: { ...updatedWith("Pausa actualizada", "ActiveBreak"), ...errors("400", "401", "403", "404") }
             },
-            delete: { tags: ["5. Pausas activas"], summary: "🛡️ Desactivar pausa (borrado lógico)", parameters: [pathId()], responses: { ...deleted("Pausa desactivada"), ...errors("400", "401", "403", "404") } }
+            delete: { tags: ["6. Pausas activas"], summary: "🛡️ Desactivar pausa (borrado lógico)", parameters: [pathId()], responses: { ...deleted("Pausa desactivada"), ...errors("400", "401", "403", "404") } }
         },
 
-        // ===================== 6. Reminders =====================
+        // ===================== 7. Reminders =====================
         "/reminders": {
             post: {
-                tags: ["6. Recordatorios"],
+                tags: ["7. Recordatorios"],
                 summary: "👤 Crear recordatorio",
                 requestBody: body("ReminderCreate", { userId: 1, frequencyMinutes: 60, startTime: "08:00", endTime: "17:00", active: true }),
                 responses: { ...createdWith("Reminder"), ...errors("400", "401", "403", "404", "409") }
             },
-            get: { tags: ["6. Recordatorios"], summary: "🛡️ Listar recordatorios", responses: { "200": ok("Recordatorios", list("Reminder")), ...errors("401", "403") } }
+            get: { tags: ["7. Recordatorios"], summary: "🛡️ Listar recordatorios", responses: { "200": ok("Recordatorios", list("Reminder")), ...errors("401", "403") } }
         },
         "/reminders/active": {
-            get: { tags: ["6. Recordatorios"], summary: "🛡️ Listar recordatorios activos", responses: { "200": ok("Recordatorios activos", list("Reminder")), ...errors("401", "403") } }
+            get: { tags: ["7. Recordatorios"], summary: "🛡️ Listar recordatorios activos", responses: { "200": ok("Recordatorios activos", list("Reminder")), ...errors("401", "403") } }
         },
         "/reminders/user/{userId}": {
             get: {
-                tags: ["6. Recordatorios"],
+                tags: ["7. Recordatorios"],
                 summary: "👤 Recordatorios de un usuario",
                 parameters: [pathId("userId", "Id del usuario")],
                 responses: { "200": ok("Recordatorios del usuario", list("Reminder")), ...errors("400", "401", "403", "404") }
             }
         },
         "/reminders/{id}": {
-            get: { tags: ["6. Recordatorios"], summary: "👤 Obtener recordatorio", parameters: [pathId()], responses: { "200": ok("Recordatorio", ref("Reminder")), ...errors("400", "401", "403", "404") } },
+            get: { tags: ["7. Recordatorios"], summary: "👤 Obtener recordatorio", parameters: [pathId()], responses: { "200": ok("Recordatorio", ref("Reminder")), ...errors("400", "401", "403", "404") } },
             put: {
-                tags: ["6. Recordatorios"],
+                tags: ["7. Recordatorios"],
                 summary: "👤 Actualizar recordatorio",
                 description: "Reactivarlo también respeta el máximo de 3 activos (409).",
                 parameters: [pathId()],
                 requestBody: body("ReminderUpdate", { frequencyMinutes: 45 }),
                 responses: { ...updatedWith("Recordatorio actualizado", "Reminder"), ...errors("400", "401", "403", "404", "409") }
             },
-            delete: { tags: ["6. Recordatorios"], summary: "👤 Desactivar recordatorio (borrado lógico)", parameters: [pathId()], responses: { ...deleted("Recordatorio desactivado"), ...errors("400", "401", "403", "404") } }
+            delete: { tags: ["7. Recordatorios"], summary: "👤 Desactivar recordatorio (borrado lógico)", parameters: [pathId()], responses: { ...deleted("Recordatorio desactivado"), ...errors("400", "401", "403", "404") } }
         },
 
-        // ===================== 7. Reminder days =====================
+        // ===================== 8. Reminder days =====================
         "/reminder-days": {
             post: {
-                tags: ["7. Días de recordatorio"],
+                tags: ["8. Días de recordatorio"],
                 summary: "👤 Asignar días a un recordatorio",
                 requestBody: body("ReminderDaysCreate", { reminderId: 1, weekdays: ["monday", "wednesday", "friday"] }),
                 responses: { "201": ok("Días creados: data trae la lista", list("ReminderDay")), ...errors("400", "401", "403", "404", "409") }
             },
-            get: { tags: ["7. Días de recordatorio"], summary: "🛡️ Listar todos los días", responses: { "200": ok("Días", list("ReminderDay")), ...errors("401", "403") } }
+            get: { tags: ["8. Días de recordatorio"], summary: "🛡️ Listar todos los días", responses: { "200": ok("Días", list("ReminderDay")), ...errors("401", "403") } }
         },
         "/reminder-days/reminder/{reminderId}": {
             get: {
-                tags: ["7. Días de recordatorio"],
+                tags: ["8. Días de recordatorio"],
                 summary: "👤 Días de un recordatorio",
                 parameters: [pathId("reminderId", "Id del recordatorio")],
                 responses: { "200": ok("Días del recordatorio", list("ReminderDay")), ...errors("400", "401", "403", "404") }
             }
         },
         "/reminder-days/{id}": {
-            get: { tags: ["7. Días de recordatorio"], summary: "👤 Obtener día", parameters: [pathId()], responses: { "200": ok("Día", ref("ReminderDay")), ...errors("400", "401", "403", "404") } },
-            delete: { tags: ["7. Días de recordatorio"], summary: "👤 Eliminar día (borrado físico)", parameters: [pathId()], responses: { ...deleted("Día eliminado"), ...errors("400", "401", "403", "404") } }
+            get: { tags: ["8. Días de recordatorio"], summary: "👤 Obtener día", parameters: [pathId()], responses: { "200": ok("Día", ref("ReminderDay")), ...errors("400", "401", "403", "404") } },
+            delete: { tags: ["8. Días de recordatorio"], summary: "👤 Eliminar día (borrado físico)", parameters: [pathId()], responses: { ...deleted("Día eliminado"), ...errors("400", "401", "403", "404") } }
         },
 
-        // ===================== 8. Activity history =====================
+        // ===================== 9. Activity history =====================
         "/activity-history": {
             post: {
-                tags: ["8. Historial de actividad"],
+                tags: ["9. Historial de actividad"],
                 summary: "👤 Registrar pausa realizada",
                 description: "Recalcula el estado y el avance de las metas del usuario.",
                 requestBody: body("ActivityRecordCreate", { userId: 1, breakId: 1, completed: true, actualDurationMinutes: 3 }),
                 responses: { ...createdWith("ActivityRecord"), ...errors("400", "401", "403", "404") }
             },
-            get: { tags: ["8. Historial de actividad"], summary: "🛡️ Listar historial", responses: { "200": ok("Historial", list("ActivityRecord")), ...errors("401", "403") } }
+            get: { tags: ["9. Historial de actividad"], summary: "🛡️ Listar historial", responses: { "200": ok("Historial", list("ActivityRecord")), ...errors("401", "403") } }
         },
         "/activity-history/user/{userId}": {
             get: {
-                tags: ["8. Historial de actividad"],
+                tags: ["9. Historial de actividad"],
                 summary: "👤 Historial de un usuario",
                 parameters: [pathId("userId", "Id del usuario")],
                 responses: { "200": ok("Historial del usuario", list("ActivityRecord")), ...errors("400", "401", "403", "404") }
@@ -571,47 +644,47 @@ export const openapiSpec = {
         },
         "/activity-history/break/{breakId}": {
             get: {
-                tags: ["8. Historial de actividad"],
+                tags: ["9. Historial de actividad"],
                 summary: "🛡️ Historial de una pausa",
                 parameters: [pathId("breakId", "Id de la pausa")],
                 responses: { "200": ok("Historial de la pausa", list("ActivityRecord")), ...errors("400", "401", "403", "404") }
             }
         },
         "/activity-history/{id}": {
-            get: { tags: ["8. Historial de actividad"], summary: "👤 Obtener registro", parameters: [pathId()], responses: { "200": ok("Registro", ref("ActivityRecord")), ...errors("400", "401", "403", "404") } },
-            delete: { tags: ["8. Historial de actividad"], summary: "👤 Eliminar registro (borrado físico)", parameters: [pathId()], responses: { ...deleted("Registro eliminado"), ...errors("400", "401", "403", "404") } }
+            get: { tags: ["9. Historial de actividad"], summary: "👤 Obtener registro", parameters: [pathId()], responses: { "200": ok("Registro", ref("ActivityRecord")), ...errors("400", "401", "403", "404") } },
+            delete: { tags: ["9. Historial de actividad"], summary: "👤 Eliminar registro (borrado físico)", parameters: [pathId()], responses: { ...deleted("Registro eliminado"), ...errors("400", "401", "403", "404") } }
         },
 
-        // ===================== 9. Goals =====================
+        // ===================== 10. Goals =====================
         "/goals": {
             post: {
-                tags: ["9. Metas semanales"],
+                tags: ["10. Metas semanales"],
                 summary: "👤 Crear meta",
                 description: "Máximo 7 días, no puede terminar en el pasado y no puede cruzarse con otra meta activa del usuario (409).",
                 requestBody: body("GoalCreate", { userId: 1, targetBreaks: 10, startDate: "2026-11-30", endDate: "2026-12-06" }),
                 responses: { ...createdWith("Goal"), ...errors("400", "401", "403", "404", "409") }
             },
-            get: { tags: ["9. Metas semanales"], summary: "🛡️ Listar metas", responses: { "200": ok("Metas con avance", list("Goal")), ...errors("401", "403") } }
+            get: { tags: ["10. Metas semanales"], summary: "🛡️ Listar metas", responses: { "200": ok("Metas con avance", list("Goal")), ...errors("401", "403") } }
         },
         "/goals/user/{userId}": {
             get: {
-                tags: ["9. Metas semanales"],
+                tags: ["10. Metas semanales"],
                 summary: "👤 Metas de un usuario",
                 parameters: [pathId("userId", "Id del usuario")],
                 responses: { "200": ok("Metas del usuario con avance", list("Goal")), ...errors("400", "401", "403", "404") }
             }
         },
         "/goals/{id}": {
-            get: { tags: ["9. Metas semanales"], summary: "👤 Obtener meta con su avance", parameters: [pathId()], responses: { "200": ok("Meta", ref("Goal")), ...errors("400", "401", "403", "404") } },
+            get: { tags: ["10. Metas semanales"], summary: "👤 Obtener meta con su avance", parameters: [pathId()], responses: { "200": ok("Meta", ref("Goal")), ...errors("400", "401", "403", "404") } },
             put: {
-                tags: ["9. Metas semanales"],
+                tags: ["10. Metas semanales"],
                 summary: "👤 Actualizar meta en curso",
                 description: "Una meta cumplida o vencida no se puede modificar (409).",
                 parameters: [pathId()],
                 requestBody: body("GoalUpdate", { targetBreaks: 12 }),
                 responses: { ...updatedWith("Meta actualizada", "Goal"), ...errors("400", "401", "403", "404", "409") }
             },
-            delete: { tags: ["9. Metas semanales"], summary: "👤 Desactivar meta (borrado lógico)", parameters: [pathId()], responses: { ...deleted("Meta desactivada"), ...errors("400", "401", "403", "404") } }
+            delete: { tags: ["10. Metas semanales"], summary: "👤 Desactivar meta (borrado lógico)", parameters: [pathId()], responses: { ...deleted("Meta desactivada"), ...errors("400", "401", "403", "404") } }
         }
     }
 };

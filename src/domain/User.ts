@@ -1,6 +1,6 @@
 import { ConflictError, NotFoundError, ValidationError } from "./errors.js";
+import { ADMIN_ROLE } from "./Role.js";
 
-export type Role = "user" | "admin";
 export type HealthLevel = "low" | "medium" | "high";
 
 // Domain user. The domain never uses null: optional values use "?"
@@ -9,7 +9,8 @@ export interface User {
     name: string;
     email: string;
     password: string; // bcrypt hash once stored
-    role: Role;
+    roleId: number;
+    role: string; // name of the role (read-only: it comes from roleId)
     healthLevel: HealthLevel;
     active: boolean;
     organizationId?: number;
@@ -33,7 +34,7 @@ export const UserRules = {
         change: { losesAdminRole: boolean; isDeactivated: boolean },
         activeAdmins: number
     ): void {
-        if (target.role !== "admin" || !target.active) return;
+        if (!UserRules.affectsAdmin(target, change)) return;
 
         if (change.isDeactivated && target.id === actorId) {
             throw new ConflictError("Un administrador no puede desactivarse a sí mismo");
@@ -45,9 +46,8 @@ export const UserRules = {
     },
 
     // True when the change could leave the platform without this admin
-    affectsAdmin(target: User, changes: Partial<User>): boolean {
-        return target.role === "admin" && target.active &&
-            ((changes.role !== undefined && changes.role !== "admin") || changes.active === false);
+    affectsAdmin(target: User, change: { losesAdminRole: boolean; isDeactivated: boolean }): boolean {
+        return target.role === ADMIN_ROLE && target.active && (change.losesAdminRole || change.isDeactivated);
     },
 
     // The email is unique: it cannot belong to another user

@@ -5,8 +5,10 @@ import cors, { type CorsOptions } from "cors";
 import swaggerUi from "swagger-ui-express";
 import envs from "../config/environment-vars.js";
 import { openapiSpec } from "../docs/openapi.js";
-import { docsLimiter } from "./rateLimitMiddleware.js";
+import { docsLimiter, healthLimiter } from "./rateLimitMiddleware.js";
+import { ok } from "./response.js";
 import { errorHandler, notFoundHandler } from "./errorMiddleware.js";
+import roleRoutes from "../routes/roleRoutes.js";
 import userRoutes from "../routes/userRoutes.js";
 import organizationRoutes from "../routes/organizationRoutes.js";
 import breakCategoryRoutes from "../routes/breakCategoryRoutes.js";
@@ -50,6 +52,12 @@ class App {
     }
 
     private routes(): void {
+        // Health check (public, no token): confirms the API is up. The server only listens
+        // once the database is connected (index.ts)
+        this.app.get("/api/health", healthLimiter, (req, res) => {
+            ok(res, { status: "ok" }, "La API está funcionando");
+        });
+
         // Swagger documentation (public and read-only, with its own rate limit):
         // UI at /api/docs and specification at /api/docs.json. Disabled with API_DOCS_ENABLED=false
         if (envs.API_DOCS_ENABLED) {
@@ -58,13 +66,13 @@ class App {
                 customSiteTitle: "ActiveBreak API",
                 swaggerOptions: {
                     persistAuthorization: true, // keeps the token after reloading the page
-                    docExpansion: "none",       // tags start closed
-                    tagsSorter: "alpha",        // numbered tags: 1. Authentication, 2. Users...
+                    docExpansion: "none",       // tags start closed (in the order of the "tags" list: 1, 2, 3...)
                     tryItOutEnabled: true,      // forms ready to "Execute"
                 },
             }));
         }
 
+        this.app.use("/api", roleRoutes);
         this.app.use("/api", userRoutes);
         this.app.use("/api", organizationRoutes);
         this.app.use("/api", breakCategoryRoutes);

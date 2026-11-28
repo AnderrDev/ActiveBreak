@@ -24,7 +24,7 @@ export class AuthApplication {
             typeof decoded !== "object" ||
             typeof decoded.id !== "number" ||
             typeof decoded.email !== "string" ||
-            (decoded.role !== "user" && decoded.role !== "admin")
+            typeof decoded.role !== "string"
         ) {
             throw new Error("Invalid token payload");
         }

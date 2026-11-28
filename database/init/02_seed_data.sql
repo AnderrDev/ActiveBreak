@@ -2,7 +2,8 @@
 -- ActiveBreak - Initial data to test the API
 -- Runs after 01_tables.sql (alphabetical order).
 -- No user is created: the first admin is obtained by registering a user
--- with POST /api/users and changing its role (see README).
+-- with POST /api/users and changing its role_id (see README).
+-- The "user" and "admin" roles are created in 01_tables.sql.
 -- The texts are in Spanish because they are shown to the end user.
 -- =====================================================================
 
