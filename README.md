@@ -6,6 +6,35 @@ Construida con **Node.js + TypeScript**, **Express 5**, **TypeORM** y **PostgreS
 
 > **Convención del código:** nombres, comentarios, rutas, campos JSON y tablas están en **inglés**. Los mensajes que ve el usuario final (respuestas y errores) están en **español**.
 
+## Cómo correrlo
+
+**Con Docker (API + PostgreSQL), lo más rápido:**
+
+```bash
+git clone https://github.com/AnderrDev/ActiveBreak.git
+cd ActiveBreak
+git switch dev
+cp .env.example .env        # pon un JWT_SECRET de al menos 32 caracteres
+docker compose up --build
+```
+
+- API: http://localhost:3000/api · Swagger: http://localhost:3000/api/docs · Salud: http://localhost:3000/api/health
+- PostgreSQL queda en `127.0.0.1:5433` (usuario y base `activebreak`).
+- Si cambia el esquema de la base: `docker compose down -v` y vuelve a levantar.
+
+**En local con recarga automática** (Node.js 20 o superior):
+
+```bash
+npm install
+cp .env.example .env        # DB_HOST=localhost y DB_PORT=5433 si usas la base de Docker
+docker compose up -d db     # solo la base
+npm run dev
+```
+
+**Frontend:** la app web y móvil (Angular + Capacitor) está en [AnderrDev/activebreak-web](https://github.com/AnderrDev/activebreak-web). En desarrollo usa esta API en `http://localhost:3000` (proxy de `ng serve`).
+
+**Ramas:** `main` es la versión estable (cada push publica la imagen y despliega) y `dev` es la de desarrollo. Los cambios entran a `dev` por pull request.
+
 ## Tecnologías
 
 | Área | Herramienta |
@@ -412,4 +441,7 @@ Reglas: objetivo de 1 a 50 pausas; la meta dura como máximo 7 días y no puede 
 
 ## Documentación adicional
 
-En [`Artefactos_ActiveBreak.pdf`](Artefactos_ActiveBreak.pdf) se encuentran los artefactos de diseño del proyecto.
+- [Guía de endpoints (PDF)](Guia-endpoints-ActiveBreak.pdf): resumen de todos los endpoints.
+- [Guía de la API para el frontend](docs/frontend-api-guide.md): contrato completo, flujos y pantallas del diseño (Figma v2.0, capturas en [`docs/design/`](docs/design/)).
+- [Arquitectura del frontend](docs/frontend-architecture.md): plan de la app Angular.
+- [Colección de Postman](postman/README.md).
