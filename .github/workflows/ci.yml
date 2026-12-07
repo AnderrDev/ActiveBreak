@@ -1,6 +1,6 @@
 # Continuous integration and deployment (CI/CD) of the ActiveBreak backend.
 #
-#   - Every pull request to main: installs and compiles (no publishing).
+#   - Every pull request to main or dev: installs and compiles (no publishing).
 #   - Every push to main:
 #       1. build-backend  (GitHub Ubuntu machine): compiles and publishes the image on Docker Hub.
 #       2. deploy-backend (your machine as a self-hosted runner): pulls the new image and restarts the container.
@@ -14,6 +14,7 @@ on:
   pull_request:
     branches:
       - main
+      - dev
   push:
     branches:
       - main
