@@ -1,18 +1,21 @@
 // Implements ActiveBreakPort with TypeORM
-import { Repository } from "typeorm";
+import { In, Repository } from "typeorm";
 import { ActiveBreak as BreakDomain } from "../../domain/ActiveBreak.js";
 import { ActiveBreakPort, CatalogFilters } from "../../domain/ActiveBreakPort.js";
 import { ActiveBreak as BreakEntity } from "../entities/ActiveBreak.js";
+import { BreakVideo as VideoEntity } from "../entities/BreakVideo.js";
 import { AppDataSource } from "../config/database.js";
 
 export class ActiveBreakAdapter implements ActiveBreakPort {
     private repository: Repository<BreakEntity>;
+    private videoRepository: Repository<VideoEntity>;
 
     constructor() {
         this.repository = AppDataSource.getRepository(BreakEntity);
+        this.videoRepository = AppDataSource.getRepository(VideoEntity);
     }
 
-    private toDomain(entity: BreakEntity): BreakDomain {
+    private toDomain(entity: BreakEntity, withVideo: Set<number>): BreakDomain {
         return {
             id: entity.id,
             name: entity.name,
@@ -20,11 +23,27 @@ export class ActiveBreakAdapter implements ActiveBreakPort {
             intensity: entity.intensity,
             categoryId: entity.category_id,
             active: entity.active,
+            hasVideo: withVideo.has(entity.id),
             ...(entity.description !== null && { description: entity.description }),
         };
     }
 
-    private toEntity(activeBreak: Omit<BreakDomain, "id">): BreakEntity {
+    // Ids (of the given breaks) that have an active video, in a single query
+    private async breaksWithVideo(entities: BreakEntity[]): Promise<Set<number>> {
+        if (entities.length === 0) return new Set();
+        const videos = await this.videoRepository.find({
+            select: { break_id: true },
+            where: { break_id: In(entities.map(e => e.id)), active: true },
+        });
+        return new Set(videos.map(v => v.break_id));
+    }
+
+    private async toDomainList(entities: BreakEntity[]): Promise<BreakDomain[]> {
+        const withVideo = await this.breaksWithVideo(entities);
+        return entities.map(e => this.toDomain(e, withVideo));
+    }
+
+    private toEntity(activeBreak: Omit<BreakDomain, "id" | "hasVideo">): BreakEntity {
         const entity = new BreakEntity();
         entity.name = activeBreak.name;
         entity.description = activeBreak.description ?? null;
@@ -35,7 +54,7 @@ export class ActiveBreakAdapter implements ActiveBreakPort {
         return entity;
     }
 
-    async createBreak(activeBreak: Omit<BreakDomain, "id">): Promise<number> {
+    async createBreak(activeBreak: Omit<BreakDomain, "id" | "hasVideo">): Promise<number> {
         const saved = await this.repository.save(this.toEntity(activeBreak));
         return saved.id;
     }
@@ -68,12 +87,12 @@ export class ActiveBreakAdapter implements ActiveBreakPort {
 
     async getBreakById(id: number): Promise<BreakDomain | null> {
         const activeBreak = await this.repository.findOne({ where: { id } });
-        return activeBreak ? this.toDomain(activeBreak) : null;
+        return activeBreak ? (await this.toDomainList([activeBreak]))[0] ?? null : null;
     }
 
     async getAllBreaks(): Promise<BreakDomain[]> {
         const breaks = await this.repository.find({ order: { id: "ASC" } });
-        return breaks.map(b => this.toDomain(b));
+        return this.toDomainList(breaks);
     }
 
     async getActiveBreaks(filters: CatalogFilters = {}): Promise<BreakDomain[]> {
@@ -93,7 +112,7 @@ export class ActiveBreakAdapter implements ActiveBreakPort {
         }
 
         const breaks = await query.getMany();
-        return breaks.map(b => this.toDomain(b));
+        return this.toDomainList(breaks);
     }
 
     async countActiveByCategory(categoryId: number): Promise<number> {

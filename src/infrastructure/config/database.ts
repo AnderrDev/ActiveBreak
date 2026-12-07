@@ -10,6 +10,7 @@ import { Reminder } from "../entities/Reminder.js";
 import { ReminderDay } from "../entities/ReminderDay.js";
 import { ActivityHistory } from "../entities/ActivityHistory.js";
 import { Goal } from "../entities/Goal.js";
+import { BreakVideo } from "../entities/BreakVideo.js";
 
 export const AppDataSource = new DataSource({
     type: "postgres",
@@ -24,7 +25,7 @@ export const AppDataSource = new DataSource({
     synchronize: envs.NODE_ENV !== "production",
     // Queries are not logged: they would include sensitive parameters (hashes, emails)
     logging: envs.NODE_ENV === "development" ? ["error", "warn", "schema"] : ["error"],
-    entities: [Role, User, Organization, BreakCategory, ActiveBreak, Reminder, ReminderDay, ActivityHistory, Goal],
+    entities: [Role, User, Organization, BreakCategory, ActiveBreak, Reminder, ReminderDay, ActivityHistory, Goal, BreakVideo],
 });
 
 export const connectDB = async (): Promise<void> => {

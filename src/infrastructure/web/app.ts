@@ -13,6 +13,7 @@ import userRoutes from "../routes/userRoutes.js";
 import organizationRoutes from "../routes/organizationRoutes.js";
 import breakCategoryRoutes from "../routes/breakCategoryRoutes.js";
 import activeBreakRoutes from "../routes/activeBreakRoutes.js";
+import breakVideoRoutes from "../routes/breakVideoRoutes.js";
 import reminderRoutes from "../routes/reminderRoutes.js";
 import reminderDayRoutes from "../routes/reminderDayRoutes.js";
 import activityHistoryRoutes from "../routes/activityHistoryRoutes.js";
@@ -77,6 +78,7 @@ class App {
         this.app.use("/api", organizationRoutes);
         this.app.use("/api", breakCategoryRoutes);
         this.app.use("/api", activeBreakRoutes);
+        this.app.use("/api", breakVideoRoutes);
         this.app.use("/api", reminderRoutes);
         this.app.use("/api", reminderDayRoutes);
         this.app.use("/api", activityHistoryRoutes);

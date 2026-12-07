@@ -11,6 +11,7 @@ export interface ActiveBreak {
     intensity: Intensity;
     categoryId: number;
     active: boolean;
+    hasVideo: boolean; // read-only: true when the break has an active demonstration video
 }
 
 export const MIN_BREAK_DURATION = 1;

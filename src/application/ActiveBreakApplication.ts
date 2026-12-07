@@ -17,7 +17,7 @@ export class ActiveBreakApplication {
         this.categoryPort = categoryPort;
     }
 
-    async createBreak(activeBreak: Omit<ActiveBreak, "id">): Promise<number> {
+    async createBreak(activeBreak: Omit<ActiveBreak, "id" | "hasVideo">): Promise<number> {
         ActiveBreakRules.assertValidDuration(activeBreak.durationMinutes);
         BreakCategoryRules.assertUsable(await this.categoryPort.getCategoryById(activeBreak.categoryId));
         return this.port.createBreak(activeBreak);

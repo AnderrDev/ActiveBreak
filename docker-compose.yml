@@ -62,6 +62,13 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200}
       TRUST_PROXY: ${TRUST_PROXY:-0}
       API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      # Video storage (optional; see .env.example). Empty: the video endpoints answer 503
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
     ports:
       - "${API_PORT_HOST:-3000}:3000"
 

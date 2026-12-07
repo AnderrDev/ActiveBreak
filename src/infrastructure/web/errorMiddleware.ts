@@ -8,6 +8,7 @@ import {
     DomainError,
     ForbiddenError,
     NotFoundError,
+    ServiceUnavailableError,
     UnauthorizedError,
     ValidationError
 } from "../../domain/errors.js";
@@ -19,6 +20,7 @@ const statusFor = (error: DomainError): number => {
     if (error instanceof ForbiddenError) return 403;
     if (error instanceof NotFoundError) return 404;
     if (error instanceof ConflictError) return 409;
+    if (error instanceof ServiceUnavailableError) return 503;
     return 400;
 };
 
@@ -57,8 +59,15 @@ export function errorHandler(error: unknown, req: Request, res: Response, next: 
         }
     }
 
+    // Video upload bigger than the limit of the raw body parser (route of the break videos)
+    const parserError = error as { status?: unknown; type?: unknown } | null;
+    if (parserError?.type === "entity.too.large" && req.is("video/*")) {
+        fail(res, 400, "El video debe pesar como máximo 50 MB");
+        return;
+    }
+
     // Errors of the Express JSON parser (malformed body, too large...)
-    const status = (error as { status?: unknown } | null)?.status;
+    const status = parserError?.status;
     if (typeof status === "number" && status >= 400 && status < 500) {
         fail(res, status, "Petición inválida: el cuerpo debe ser un JSON válido de máximo 100 kb");
         return;

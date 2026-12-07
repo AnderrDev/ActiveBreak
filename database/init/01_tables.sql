@@ -125,6 +125,22 @@ CREATE TABLE "goals" (
     CONSTRAINT "PK_26e17b251afab35580dff769223" PRIMARY KEY ("id")
 );
 
+-- ---------- Break videos (the file lives in the bucket; here only its reference) ----------
+CREATE TABLE "break_videos" (
+    "id"         SERIAL                 NOT NULL,
+    "break_id"   integer                NOT NULL,
+    "object_key" character varying(255) NOT NULL,
+    "mime_type"  character varying(30)  NOT NULL,
+    "size_bytes" bigint                 NOT NULL,
+    "active"     boolean                NOT NULL DEFAULT true,
+    "created_at" TIMESTAMP              NOT NULL DEFAULT now(),
+    CONSTRAINT "PK_break_videos" PRIMARY KEY ("id"),
+    CONSTRAINT "UQ_break_videos_object_key" UNIQUE ("object_key")
+);
+
+-- At most one active video per break
+CREATE UNIQUE INDEX "UQ_break_videos_active_break" ON "break_videos" ("break_id") WHERE active = true;
+
 -- ---------- Foreign keys (ON DELETE RESTRICT: no orphan records) ----------
 ALTER TABLE "users" ADD CONSTRAINT "FK_a2cecd1a3531c0b041e29ba46e1"
     FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE RESTRICT ON UPDATE NO ACTION;
@@ -145,6 +161,9 @@ ALTER TABLE "activity_history" ADD CONSTRAINT "FK_22ddbf06477c3f758fa593982d0"
     FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE NO ACTION;
 
 ALTER TABLE "activity_history" ADD CONSTRAINT "FK_7367de086e0778f3b535a5fff15"
+    FOREIGN KEY ("break_id") REFERENCES "active_breaks"("id") ON DELETE RESTRICT ON UPDATE NO ACTION;
+
+ALTER TABLE "break_videos" ADD CONSTRAINT "FK_break_videos_break"
     FOREIGN KEY ("break_id") REFERENCES "active_breaks"("id") ON DELETE RESTRICT ON UPDATE NO ACTION;
 
 ALTER TABLE "goals" ADD CONSTRAINT "FK_88b78010581f2d293699d064441"

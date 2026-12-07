@@ -33,3 +33,6 @@ export class UnauthorizedError extends DomainError { }
 
 // Authenticated, but without permission over the resource
 export class ForbiddenError extends DomainError { }
+
+// A required external service is not available or not configured (e.g. the video storage)
+export class ServiceUnavailableError extends DomainError { }
