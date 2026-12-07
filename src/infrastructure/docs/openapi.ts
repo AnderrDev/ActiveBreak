@@ -40,11 +40,11 @@ const updatedWith = (text: string, schemaName: string) => ({ "200": ok(`${text}:
 const deleted = (text: string) => ({ "200": ok(text, noData) });
 
 // Common error responses
-type ErrorCode = "400" | "401" | "403" | "404" | "409" | "429";
+type ErrorCode = "400" | "401" | "403" | "404" | "409" | "429" | "503";
 const errors = (...codes: ErrorCode[]) => {
     const names: Record<ErrorCode, string> = {
         "400": "BadRequest", "401": "Unauthorized", "403": "Forbidden",
-        "404": "NotFound", "409": "Conflict", "429": "TooManyRequests"
+        "404": "NotFound", "409": "Conflict", "429": "TooManyRequests", "503": "ServiceUnavailable"
     };
     return Object.fromEntries(codes.map(code => [code, responseRef(names[code])]));
 };
@@ -86,7 +86,7 @@ export const openapiSpec = {
         { name: "3. Roles", description: "🛡️ Roles de usuario. 'user' y 'admin' son del sistema: no se renombran ni se desactivan" },
         { name: "4. Organizaciones", description: "🛡️ Empresas o instituciones. NIT con dígito de verificación de la DIAN" },
         { name: "5. Categorías de pausa", description: "Clasificación del catálogo (cuello, ojos, piernas, respiración)" },
-        { name: "6. Pausas activas", description: "Catálogo de ejercicios. Cada pausa pertenece a una categoría activa" },
+        { name: "6. Pausas activas", description: "Catálogo de ejercicios. Cada pausa pertenece a una categoría activa y puede tener un video demostrativo (MP4/WebM, máx. 50 MB)" },
         { name: "7. Recordatorios", description: "Avisos de cada usuario. Máximo 3 activos" },
         { name: "8. Días de recordatorio", description: "Días de la semana en que aplica un recordatorio" },
         { name: "9. Historial de actividad", description: "Pausas realizadas. Cada registro recalcula las metas del usuario" },
@@ -103,7 +103,8 @@ export const openapiSpec = {
             Forbidden: { description: "Autenticado pero sin permiso", ...json(ref("Error"), errorExample("No tienes permisos para realizar esta acción")) },
             NotFound: { description: "El recurso no existe", ...json(ref("Error"), errorExample("La categoría no existe")) },
             Conflict: { description: "Conflicto con el estado actual (duplicado, regla de negocio)", ...json(ref("Error"), errorExample("Ya existe una categoría con ese nombre")) },
-            TooManyRequests: { description: "Se superó el límite de peticiones por IP", ...json(ref("Error"), errorExample("Demasiados intentos de inicio de sesión. Inténtalo de nuevo en 15 minutos")) }
+            TooManyRequests: { description: "Se superó el límite de peticiones por IP", ...json(ref("Error"), errorExample("Demasiados intentos de inicio de sesión. Inténtalo de nuevo en 15 minutos")) },
+            ServiceUnavailable: { description: "Servicio externo no disponible (almacenamiento de videos sin configurar)", ...json(ref("Error"), errorExample("El almacenamiento de videos no está configurado en el servidor")) }
         },
         schemas: {
             Error: {
@@ -271,7 +272,20 @@ export const openapiSpec = {
                 properties: {
                     id: { type: "integer" }, name: { type: "string" }, description: { type: "string" },
                     durationMinutes: { type: "integer" }, intensity: { type: "string", enum: ["low", "medium", "high"] },
-                    categoryId: { type: "integer" }, active: { type: "boolean" }
+                    categoryId: { type: "integer" }, active: { type: "boolean" },
+                    hasVideo: { type: "boolean", description: "true si la pausa tiene un video activo (GET /active-breaks/{breakId}/video)" }
+                }
+            },
+            BreakVideo: {
+                type: "object",
+                properties: {
+                    id: { type: "integer" }, breakId: { type: "integer" },
+                    mimeType: { type: "string", enum: ["video/mp4", "video/webm"] },
+                    sizeBytes: { type: "integer", maximum: 52428800 },
+                    active: { type: "boolean" },
+                    uploadedAt: { type: "string", format: "date-time" },
+                    url: { type: "string", format: "uri", description: "URL firmada del bucket privado para reproducir el video" },
+                    expiresAt: { type: "string", format: "date-time", description: "Vencimiento de la URL (1 hora)" }
                 }
             },
 
@@ -564,6 +578,35 @@ export const openapiSpec = {
                 responses: { ...updatedWith("Pausa actualizada", "ActiveBreak"), ...errors("400", "401", "403", "404") }
             },
             delete: { tags: ["6. Pausas activas"], summary: "🛡️ Desactivar pausa (borrado lógico)", parameters: [pathId()], responses: { ...deleted("Pausa desactivada"), ...errors("400", "401", "403", "404") } }
+        },
+
+        "/active-breaks/{breakId}/video": {
+            put: {
+                tags: ["6. Pausas activas"],
+                summary: "🛡️ Subir o reemplazar el video de la pausa",
+                description: "El archivo va como **cuerpo binario** (no multipart) con `Content-Type: video/mp4` o `video/webm`, máximo 50 MB. El tipo se comprueba por el contenido. Si la pausa ya tenía video, el anterior se desactiva y su archivo se borra del bucket.",
+                parameters: [pathId("breakId", "Id de la pausa activa")],
+                requestBody: {
+                    required: true,
+                    content: {
+                        "video/mp4": { schema: { type: "string", format: "binary" } },
+                        "video/webm": { schema: { type: "string", format: "binary" } }
+                    }
+                },
+                responses: { "201": ok("Video guardado: data trae el video con su URL firmada", ref("BreakVideo")), ...errors("400", "401", "403", "404", "409", "503") }
+            },
+            get: {
+                tags: ["6. Pausas activas"],
+                summary: "🔒 Obtener el video de la pausa (URL firmada)",
+                parameters: [pathId("breakId", "Id de la pausa activa")],
+                responses: { "200": ok("Video con URL firmada que vence en 1 hora", ref("BreakVideo")), ...errors("400", "401", "404", "503") }
+            },
+            delete: {
+                tags: ["6. Pausas activas"],
+                summary: "🛡️ Retirar el video de la pausa (borrado lógico)",
+                parameters: [pathId("breakId", "Id de la pausa activa")],
+                responses: { ...deleted("Video retirado"), ...errors("400", "401", "403", "404") }
+            }
         },
 
         // ===================== 7. Reminders =====================

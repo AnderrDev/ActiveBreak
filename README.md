@@ -53,6 +53,8 @@ organizations ──< users ──< reminders ──< reminder_days
                     │ │
                     │ └──< goals
                     └──< activity_history >── active_breaks >── break_categories
+                                                     │
+                                                     └──< break_videos (máx. 1 activo)
 ```
 
 | Tabla | Campos principales |
@@ -65,9 +67,10 @@ organizations ──< users ──< reminders ──< reminder_days
 | `reminders` | `user_id`, `frequency_minutes`, `start_time`, `end_time`, `active` |
 | `reminder_days` | `reminder_id`, `weekday` (`monday` … `sunday`), único por recordatorio y día |
 | `activity_history` | `user_id`, `break_id`, `performed_at`, `completed`, `actual_duration_minutes` |
+| `break_videos` | `break_id`, `object_key` (ruta del archivo en el bucket, única), `mime_type`, `size_bytes`, `active`, `created_at`. Máximo un video activo por pausa |
 | `goals` | `user_id`, `target_breaks`, `start_date`, `end_date`, `status` (`in_progress` \| `completed` \| `expired`), `active` |
 
-Los borrados son **lógicos** (`active = false`), salvo `activity_history` y `reminder_days`, que se eliminan físicamente.
+Los borrados son **lógicos** (`active = false`), salvo `activity_history` y `reminder_days`, que se eliminan físicamente. Los videos viven en el almacenamiento S3 (Supabase Storage), nunca en la base de datos.
 
 ## Requisitos
 
@@ -94,6 +97,8 @@ Completa el `.env`:
 | `CORS_ORIGINS` | Orígenes permitidos por CORS, separados por comas (por ejemplo `http://localhost:4200`) |
 | `TRUST_PROXY` | Número de proxies inversos delante de la API (por defecto `0`) |
 | `API_DOCS_ENABLED` | Publica Swagger en `/api/docs` (por defecto `true`) |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Almacenamiento de los videos (Supabase Storage por su API S3, AWS S3 o MinIO). Opcionales, pero van juntas; sin ellas la API arranca y los endpoints de video responden 503. El bucket debe ser **privado** |
+| `S3_REGION`, `S3_FORCE_PATH_STYLE` | Región del bucket (por defecto `us-east-1`) y estilo de ruta (por defecto `true`, necesario en Supabase y MinIO) |
 | `TZ` | Zona horaria para calcular "hoy" en las metas (por defecto `America/Bogota` en Docker) |
 
 ## Scripts
@@ -316,7 +321,17 @@ Reglas: el nombre es único (sin distinguir mayúsculas). No se puede desactivar
 | PUT | `/active-breaks/:id` | 🛡️ | Actualizar pausa |
 | DELETE | `/active-breaks/:id` | 🛡️ | Desactivar pausa |
 
-Reglas: cada pausa necesita una categoría activa (`categoryId`); duración de 1 a 30 minutos.
+Reglas: cada pausa necesita una categoría activa (`categoryId`); duración de 1 a 30 minutos. Cada pausa trae `hasVideo` (si tiene video activo).
+
+### Videos de las pausas
+
+| Método | Ruta | Acceso | Descripción |
+| --- | --- | --- | --- |
+| PUT | `/active-breaks/:breakId/video` | 🛡️ | Subir o reemplazar el video. El archivo va como cuerpo binario con `Content-Type: video/mp4` o `video/webm` |
+| GET | `/active-breaks/:breakId/video` | 🔒 | Datos del video y URL firmada para reproducirlo (vence en 1 hora) |
+| DELETE | `/active-breaks/:breakId/video` | 🛡️ | Retirar el video (borrado lógico) |
+
+Reglas: MP4 o WebM de máximo 50 MB; el tipo se comprueba por el contenido del archivo, no solo por la cabecera. Cada pausa tiene como máximo un video activo: al reemplazarlo, el anterior se desactiva y su archivo se borra del bucket. El nombre del archivo en el bucket lo genera el servidor.
 
 ### Recordatorios
 

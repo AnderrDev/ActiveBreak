@@ -1474,6 +1474,187 @@
               }
             }
           ]
+        },
+        {
+          "name": "Subir video con formato no permitido (admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/active-breaks/{{breakId}}/video",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "active-breaks",
+                "{{breakId}}",
+                "video"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "esto no es un video"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Formato estándar (success = false)\", () => pm.expect(pm.response.json().success).to.eql(false));",
+                  "pm.test(\"Mensaje de formato\", () => pm.expect(pm.response.json().message).to.include(\"MP4\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Subir video como usuario (403)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "video/mp4"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/active-breaks/{{breakId}}/video",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "active-breaks",
+                "{{breakId}}",
+                "video"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "x"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Formato estándar (success = false)\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Video de una pausa sin video",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/active-breaks/{{breakId}}/video",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "active-breaks",
+                "{{breakId}}",
+                "video"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 404 si no tiene video; 503 si el servidor no tiene configurado el almacenamiento S3",
+                  "pm.test(\"Status 404 o 503\", () => pm.expect(pm.response.code).to.be.oneOf([404, 503]));",
+                  "pm.test(\"Formato estándar (success = false)\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retirar video inexistente (admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/active-breaks/{{breakId}}/video",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "active-breaks",
+                "{{breakId}}",
+                "video"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Formato estándar (success = false)\", () => pm.expect(pm.response.json().success).to.eql(false));",
+                  "pm.test(\"Mensaje\", () => pm.expect(pm.response.json().message).to.eql(\"La pausa no tiene video\"));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

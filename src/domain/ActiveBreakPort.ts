@@ -8,7 +8,7 @@ export interface CatalogFilters {
 }
 
 export interface ActiveBreakPort {
-    createBreak(activeBreak: Omit<ActiveBreak, "id">): Promise<number>;
+    createBreak(activeBreak: Omit<ActiveBreak, "id" | "hasVideo">): Promise<number>;
     updateBreak(id: number, activeBreak: Partial<ActiveBreak>): Promise<boolean>;
     deleteBreak(id: number): Promise<boolean>;
     getBreakById(id: number): Promise<ActiveBreak | null>;

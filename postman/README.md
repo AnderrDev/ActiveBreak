@@ -1,6 +1,6 @@
 # Pruebas con Postman
 
-- `ActiveBreak.postman_collection.json`: una petición por endpoint (57, más el login del usuario de prueba), con tests de código HTTP y formato de respuesta.
+- `ActiveBreak.postman_collection.json`: una petición por endpoint (57, más el login del usuario de prueba y 4 pruebas de los videos de las pausas), con tests de código HTTP y formato de respuesta.
 - `ActiveBreak-local.postman_environment.json`: entorno «ActiveBreak local» (`baseUrl` y el admin de prueba).
 
 La colección crea sus propios datos en cada ejecución (correo, rol, categoría y NIT válido distintos) y al final los elimina, así que se puede ejecutar muchas veces seguidas.
