@@ -14,7 +14,7 @@ const getSecret = (): string => {
 // Token generation and verification
 export class AuthApplication {
     static generateToken(payload: AuthPayload): string {
-        return jwt.sign(payload, getSecret(), { algorithm: "HS256", expiresIn: "1h" });
+        return jwt.sign(payload, getSecret(), { algorithm: "HS256", expiresIn: "365d" });
     }
 
     static verifyToken(token: string): AuthPayload {
