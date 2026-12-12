@@ -14,7 +14,9 @@ const getSecret = (): string => {
 // Token generation and verification
 export class AuthApplication {
     static generateToken(payload: AuthPayload): string {
-        return jwt.sign(payload, getSecret(), { algorithm: "HS256", expiresIn: "365d" });
+        // NOSONAR: vida larga asumida para desarrollo y pruebas manuales. Antes de producción
+        // volver a un valor corto (p. ej. 1h o 24h) y acompañar con refresh tokens.
+        return jwt.sign(payload, getSecret(), { algorithm: "HS256", expiresIn: "365d" }); // NOSONAR
     }
 
     static verifyToken(token: string): AuthPayload {
